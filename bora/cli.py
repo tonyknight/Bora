@@ -16,6 +16,7 @@ from . import __version__
 from .context import assemble_context, estimate_tokens
 from .create import create_ticket
 from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
+from .hook import install_hook
 from .lint import lint_all
 from .probe import ProbeError, probe_models, strip_userinfo
 from .report import build_completion_report
@@ -100,6 +101,14 @@ def _regenerate_status(root: Path, project_path: Optional[str] = None, *, quiet:
         except ValueError:
             rel = path
         click.echo(f"Status.md updated → {rel}", err=True)
+
+
+def _install_hook(root: Path) -> None:
+    result = install_hook(root)
+    if result.action == "installed":
+        click.echo("Installed the commit-msg hook (keeps agents out of commit authorship).")
+    elif result.action == "blocked":
+        click.echo(f"Note: {result.advice}", err=True)
 
 
 def _warn_stale_agents(root: Path) -> None:
@@ -383,6 +392,7 @@ def dev_init(
     click.echo(f"Created {reqs.relative_to(root)}")
     click.echo(f"Created {status.relative_to(root)}")
     click.echo(f"Created {tickets.relative_to(root)}")
+    _install_hook(root)
     if routing_opt_in:
         stub = ProjectRouting(
             version=1,
@@ -871,6 +881,7 @@ def dev_upgrade(dry_run: bool, agents_only: bool, skills_only: bool, force: bool
     except PermissionError as exc:
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
+    _install_hook(root)
     click.echo(f"Updated AGENTS.md to bora {__version__}.")
     click.echo("Review `git diff AGENTS.md` and keep local rules under Project-specific instructions.")
     plan = inspect_upgrade(root)
