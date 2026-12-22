@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -815,7 +816,7 @@ def test_upgrade_preserves_existing_routing_cache():
     runner = _runner()
     with runner.isolated_filesystem() as td:
         runner.invoke(main, ["dev", "init", SAMPLE, "--routing"])
-        briefing = Path(td) / "docs" / "ai" / "QromaCore" / "Hamburg" / "Gallery Refactor" / f"(2026-08-25) Gallery Refactor.md"
+        briefing = Path(td) / "docs" / "ai" / "QromaCore" / "Hamburg" / "Gallery Refactor" / f"({date.today().isoformat()}) Gallery Refactor.md"
         text = briefing.read_text(encoding="utf-8")
         text = text.replace(
             "routing: true\n",
