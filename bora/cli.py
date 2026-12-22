@@ -17,6 +17,7 @@ from .branch import BranchError, infer_branch, use_branch
 from .context import assemble_context, estimate_tokens
 from .create import create_ticket
 from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
+from . import worktree as worktrees
 from .hook import install_hook
 from .lint import lint_all
 from .probe import ProbeError, probe_models, strip_userinfo
@@ -865,6 +866,126 @@ def dev_branch(project_path: str, create: bool, use_name: Optional[str]) -> None
         click.echo(f"Error: {exc}", err=True)
         sys.exit(1)
     click.echo(f"{'Created' if created else 'Using'} {name} in this folder, without a worktree.")
+
+
+# =============================================================================
+# dev worktree
+# =============================================================================
+
+_WORKTREE_ERRORS = (worktrees.WorktreeError, BranchError, GitError)
+_ticket_option = click.option("--ticket", "ticket_id", default="", help="Name it for one ticket, for parallel work.")
+_from_option = click.option("--from", "start_from", default="", metavar="BRANCH", help="Branch the feature starts from and merges into.")
+
+
+@dev.group()
+def worktree() -> None:
+    """Create, name, and clean up a project's worktrees."""
+
+
+def _full_ticket_id(root: Path, project_path: str, ticket_id: str) -> str:
+    return _load_ticket_or_exit(root, project_path, ticket_id).id if ticket_id else ""
+
+
+def _fail(exc: Exception) -> None:
+    click.echo(f"Error: {exc}", err=True)
+    sys.exit(1)
+
+
+@worktree.command("name")
+@click.argument("project_path")
+@_ticket_option
+def worktree_name(project_path: str, ticket_id: str) -> None:
+    """Print the branch and folder names, without creating anything."""
+    root, project_path = _dev_project(project_path)
+    try:
+        branch, folder = worktrees.names(root, project_path, _full_ticket_id(root, project_path, ticket_id))
+    except _WORKTREE_ERRORS as exc:
+        _fail(exc)
+    click.echo(f"Branch: {branch}\nFolder: {folder}")
+
+
+@worktree.command("create")
+@click.argument("project_path")
+@_ticket_option
+@_from_option
+@click.option("--tool", type=click.Choice(["auto", "orca", "git"]), default="auto", show_default=True, help="auto uses Orca when it manages this repository.")
+def worktree_create(project_path: str, ticket_id: str, start_from: str, tool: str) -> None:
+    """Create the feature worktree, or one for a ticket worked in parallel."""
+    root, project_path = _dev_project(project_path)
+    try:
+        result = worktrees.create(
+            root, project_path, ticket_id=_full_ticket_id(root, project_path, ticket_id),
+            start_from=start_from, tool=tool,
+        )
+    except _WORKTREE_ERRORS as exc:
+        _fail(exc)
+    if result.warning:
+        click.echo(f"Warning: {result.warning}.", err=True)
+    if result.reused:
+        click.echo(f"{result.record.branch} already has a worktree.")
+    else:
+        click.echo(f"Created {result.record.branch} from {result.record.target}.")
+    click.echo(f"Work in: {result.record.path}")
+
+
+@worktree.command("adopt")
+@click.argument("project_path")
+@_ticket_option
+@_from_option
+@click.option("--yes", is_flag=True, help="Rename the branch. Only after the user approves.")
+def worktree_adopt(project_path: str, ticket_id: str, start_from: str, yes: bool) -> None:
+    """Give the current worktree's branch its proper name. The folder stays."""
+    root, project_path = _dev_project(project_path)
+    try:
+        old, new = worktrees.adopt(
+            root, project_path, ticket_id=_full_ticket_id(root, project_path, ticket_id),
+            start_from=start_from, apply=yes,
+        )
+    except _WORKTREE_ERRORS as exc:
+        _fail(exc)
+    if yes:
+        click.echo(f"Adopted this worktree as {new}.")
+    else:
+        click.echo(f"Would rename {old} to {new}. Re-run with --yes once the user approves.")
+
+
+@worktree.command("list")
+@click.argument("project_path")
+def worktree_list(project_path: str) -> None:
+    """List the project's worktrees that Bora recorded."""
+    root, project_path = _dev_project(project_path)
+    try:
+        found = worktrees.review(root, project_path)
+    except _WORKTREE_ERRORS as exc:
+        _fail(exc)
+    if not found:
+        click.echo("No worktrees recorded for this project.")
+    for record, blocker in found:
+        click.echo(f"{record.branch}\n  {record.path}\n  {'in use: ' + blocker if blocker else 'finished: safe to clean up'}")
+
+
+@worktree.command("clean")
+@click.argument("project_path")
+@click.option("--yes", is_flag=True, help="Remove them. Only after the user approves.")
+def worktree_clean(project_path: str, yes: bool) -> None:
+    """Remove finished worktrees: recorded by Bora, committed, and merged."""
+    root, project_path = _dev_project(project_path)
+    try:
+        found = worktrees.review(root, project_path)
+        for record, blocker in found:
+            if blocker:
+                click.echo(f"Keeping {record.branch}: {blocker}.")
+            elif not yes:
+                click.echo(f"Would remove {record.branch} at {record.path}")
+            else:
+                note = worktrees.remove(root, record)
+                click.echo(f"Removed {record.branch}{'; ' + note if note else ''}.")
+    except _WORKTREE_ERRORS as exc:
+        _fail(exc)
+    if not found:
+        click.echo("No worktrees recorded for this project.")
+    elif not yes and any(not blocker for _, blocker in found):
+        click.echo("Re-run with --yes once the user approves.")
 
 
 # =============================================================================
