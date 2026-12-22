@@ -15,6 +15,7 @@ import click
 from . import __version__
 from .context import assemble_context, estimate_tokens
 from .create import create_ticket
+from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
 from .lint import lint_all
 from .probe import ProbeError, probe_models, strip_userinfo
 from .report import build_completion_report
@@ -784,6 +785,40 @@ def plan_task(project_path: str, ticket_id: str, task_id: str, status: str) -> N
     t.save()
     click.echo(f"Updated {t.id}: {task_id} = {status}")
     _regenerate_status(root, project_path)
+
+
+# =============================================================================
+# dev commit
+# =============================================================================
+
+
+@dev.command("commit")
+@click.argument("project_path")
+@click.argument("ticket_id")
+@click.option("--agent", required=True, help="Agent that did the work, in plain text. Becomes the last line.")
+@click.option("--partial", default=None, metavar="SUMMARY", help="Commit unfinished work under this summary.")
+@click.option("--fixes", multiple=True, metavar="BUG_ID", help="Backlog bug fixed by this commit (repeatable).")
+def dev_commit(project_path: str, ticket_id: str, agent: str, partial: Optional[str], fixes: tuple[str, ...]) -> None:
+    """Commit staged files for one ticket, owned by the user.
+
+    Without --partial, the ticket must be done: its title and Completion
+    report become the commit message.
+    """
+    root, project_path = _dev_project(project_path)
+    t = _load_ticket_or_exit(root, project_path, ticket_id)
+    try:
+        message = commit_ticket(root, project_path, t, agent=agent, partial=partial, fixes=fixes)
+        sha = run_git(root, "rev-parse", "--short", "HEAD").strip()
+        leftover = run_git(root, "status", "--porcelain").strip()
+    except (CommitError, GitError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(1)
+    subject = message.splitlines()[0]
+    click.echo(f"Committed {sha}: {subject}")
+    if len(subject) > SUBJECT_LIMIT:
+        click.echo(f"Note: the subject is {len(subject)} characters; {SUBJECT_LIMIT} or fewer reads better.", err=True)
+    if partial is None and leftover:
+        click.echo("Warning: the ticket is done but some changes are still uncommitted.", err=True)
 
 
 # =============================================================================
