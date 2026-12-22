@@ -78,4 +78,4 @@ def test_ticket_new_regenerates_status_md():
         assert not Path("docs/ai/Tasks.md").exists()
         status = Path("docs/ai/Acme/Auth/Status.md").read_text()
         assert "A ticket" in status
-        assert "Status.md updated" in result.stderr
+        assert "Status.md updated" in result.output

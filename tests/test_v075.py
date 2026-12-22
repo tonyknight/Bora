@@ -395,7 +395,7 @@ def test_routing_resolve_missing_available_file():
             ["dev", "routing", "resolve", SAMPLE, "--host", "cursor", "--available", "missing.txt"],
         )
         assert result.exit_code != 0
-        combined = (result.output or "") + (result.stderr or "")
+        combined = result.output
         assert "not found" in combined.lower()
 
 
@@ -416,7 +416,7 @@ def test_routing_resolve_requires_opt_in_and_catalog():
             ["dev", "routing", "resolve", SAMPLE, "--host", "cursor", "--available", "models.txt"],
         )
         assert not_opted.exit_code != 0
-        combined = (not_opted.output or "") + (not_opted.stderr or "")
+        combined = not_opted.output
         assert "opted" in combined.lower()
 
 

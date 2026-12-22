@@ -18,7 +18,7 @@ def test_dev_project_removed(runner):
         runner.invoke(main, ["dev", "init", "Acme/App"])
         result = runner.invoke(main, ["dev", "project", "v1", "nope"])
         assert result.exit_code == 1
-        assert "removed in 0.4.5" in result.output.lower() or "removed in 0.4.5" in result.stderr.lower()
+        assert "removed in 0.4.5" in result.output.lower()
 
 
 def test_dev_decision_removed(runner):
@@ -26,7 +26,7 @@ def test_dev_decision_removed(runner):
         runner.invoke(main, ["dev", "init", "Acme/App"])
         result = runner.invoke(main, ["dev", "decision", "new", "Acme/App", "Use SQLite"])
         assert result.exit_code == 1
-        assert "removed" in (result.output + result.stderr).lower()
+        assert "removed" in result.output.lower()
 
 
 def test_help_hides_removed_commands(runner):

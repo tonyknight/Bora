@@ -63,7 +63,7 @@ def test_obsidian_skill_install_refuses_overwrite_without_force(runner):
         runner.invoke(main, ["write", "skill", "install", "obsidian"])
         result = runner.invoke(main, ["write", "skill", "install", "obsidian"])
         assert result.exit_code == 1
-        assert "already exists" in result.stderr
+        assert "already exists" in result.output
 
 
 def test_obsidian_skill_install_force_overwrites(runner):
@@ -89,7 +89,7 @@ def test_obsidian_skill_uninstall_when_not_installed(runner):
     with runner.isolated_filesystem():
         runner.invoke(main, ["write", "init"])
         result = runner.invoke(main, ["write", "skill", "uninstall", "obsidian"])
-        assert "not installed" in result.stderr
+        assert "not installed" in result.output
 
 
 # ---------------------------------------------------------------------------

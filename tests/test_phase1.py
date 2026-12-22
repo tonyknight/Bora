@@ -51,7 +51,7 @@ def test_dev_init_refuses_to_overwrite_without_force(runner):
         runner.invoke(main, ["dev", "init", "Acme/Demo"])
         result = runner.invoke(main, ["dev", "init", "Acme/Demo"])
         assert result.exit_code == 1
-        assert "Refusing to overwrite" in result.stderr
+        assert "Refusing to overwrite" in result.output
 
 
 def test_dev_init_force_overwrites(runner):
@@ -76,7 +76,7 @@ def test_dev_command_blocked_in_write_project(runner):
 
         result = runner.invoke(main, ["dev", "status", "Acme/Demo"])
         assert result.exit_code == 1
-        assert "Profile locked" in result.stderr
+        assert "Profile locked" in result.output
 
 
 def test_write_command_blocked_in_dev_project(runner):
@@ -92,7 +92,7 @@ def test_write_command_blocked_in_dev_project(runner):
 
         result = runner.invoke(main, ["dev", "status", "Acme/Demo"])
         assert result.exit_code == 1
-        assert "Profile locked" in result.stderr
+        assert "Profile locked" in result.output
 
 
 def test_skip_profile_check_bypasses_locking(runner):
@@ -160,7 +160,7 @@ def test_upgrade_prompt_creates_profile_on_dev_choice(runner):
         prof = json.loads((root / ".bora" / "profile.json").read_text())
         assert prof["profile"] == "dev"
         assert result.exit_code == 1
-        combined = (result.output or "") + (result.stderr or "")
+        combined = result.output
         assert "missing project briefing" in combined.lower()
 
 
@@ -173,4 +173,4 @@ def test_upgrade_prompt_blocks_when_wrong_profile_chosen(runner):
         # Answer 'write' when running a dev command — should block
         result = runner.invoke(main, ["dev", "lint", "Acme/Demo"], input="write\n")
         assert result.exit_code == 1
-        assert "Profile locked" in result.stderr
+        assert "Profile locked" in result.output

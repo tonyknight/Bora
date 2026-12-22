@@ -23,7 +23,7 @@ def test_init_rejects_depth_1(runner):
     with runner.isolated_filesystem():
         result = runner.invoke(main, ["dev", "init", "Foo"])
         assert result.exit_code == 1
-        assert "two segments" in result.stderr.lower() or "at least two" in result.stderr.lower()
+        assert "two segments" in result.output.lower() or "at least two" in result.output.lower()
 
 
 def test_init_scaffolds_dated_files(runner):
@@ -76,7 +76,7 @@ def test_init_tag_count_mismatch(runner):
     with runner.isolated_filesystem():
         result = runner.invoke(main, ["dev", "init", SAMPLE, "--tags", "Codebase,Project"])
         assert result.exit_code == 1
-        assert "tags" in result.stderr.lower()
+        assert "tags" in result.output.lower()
 
 
 def test_init_collision_without_force(runner):
@@ -84,7 +84,7 @@ def test_init_collision_without_force(runner):
         runner.invoke(main, ["dev", "init", SAMPLE])
         result = runner.invoke(main, ["dev", "init", SAMPLE])
         assert result.exit_code == 1
-        assert "Refusing to overwrite" in result.stderr
+        assert "Refusing to overwrite" in result.output
 
 
 def test_init_force_does_not_duplicate_dated_files(runner):

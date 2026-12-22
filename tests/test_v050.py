@@ -169,7 +169,7 @@ def test_plan_show_errors_without_section(runner):
         path.write_text(text.replace("## Implementation plan", "## Other"), encoding="utf-8")
         result = runner.invoke(main, ["dev", "plan", "show", SAMPLE, "01"])
         assert result.exit_code == 1
-        assert "Implementation plan" in result.stderr
+        assert "Implementation plan" in result.output
 
 
 def test_plan_set_status_in_progress_sets_ticket(runner):
@@ -243,7 +243,7 @@ def test_plan_set_invalid_status(runner):
         result = runner.invoke(main, ["dev", "plan", "set", SAMPLE, "01", "status", "planned"])
         assert result.exit_code == 1
         for allowed in VALID_PLAN_STATUSES:
-            assert allowed in result.stderr
+            assert allowed in result.output
 
 
 def test_no_plan_new_command(runner):
@@ -293,8 +293,8 @@ def test_lint_errors_in_progress_without_plan(runner):
         runner.invoke(main, ["dev", "ticket", "set", SAMPLE, "01", "status", "in-progress"])
         result = runner.invoke(main, ["dev", "lint", SAMPLE])
         assert result.exit_code == 1
-        assert "error" in (result.stderr + result.output).lower()
-        assert "implementation plan" in (result.stderr + result.output).lower()
+        assert "error" in result.output.lower()
+        assert "implementation plan" in result.output.lower()
 
 
 def test_lint_old_ticket_without_plan_is_clean():
@@ -430,7 +430,7 @@ def test_upgrade_refuses_dirty_unmarked_agents(runner):
         Path("AGENTS.md").write_text("# dirty unmarked\n", encoding="utf-8")
         result = runner.invoke(main, ["dev", "upgrade"])
         assert result.exit_code == 1
-        assert "stash" in result.stderr.lower() or "commit" in result.stderr.lower()
+        assert "stash" in result.output.lower() or "commit" in result.output.lower()
         assert Path("AGENTS.md").read_text() == "# dirty unmarked\n"
 
 
@@ -440,8 +440,8 @@ def test_stale_agents_hint_on_status(runner):
         Path("AGENTS.md").write_text("# Old agents\n", encoding="utf-8")
         result = runner.invoke(main, ["dev", "status", SAMPLE])
         assert result.exit_code == 0, result.output
-        assert "bora dev upgrade" in result.stderr
-        assert "not in sync" in result.stderr.lower()
+        assert "bora dev upgrade" in result.output
+        assert "not in sync" in result.output.lower()
 
 
 def test_upgrade_without_dev_profile_errors(runner):

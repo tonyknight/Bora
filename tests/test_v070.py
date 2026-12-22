@@ -206,7 +206,7 @@ def test_routing_show_invalid_yaml_exits_nonzero():
         _write_models_yaml(Path("."), "routing:\n  enabled: [\n")
         result = runner.invoke(main, ["dev", "routing", "show", SAMPLE])
         assert result.exit_code != 0
-        combined = (result.output or "") + (result.stderr or "")
+        combined = result.output
         assert "traceback" not in combined.lower()
         assert "configuration error" in combined.lower()
 

@@ -103,8 +103,8 @@ def test_lint_errors_in_progress_without_plan(runner):
         runner.invoke(main, ["dev", "ticket", "set", SAMPLE, "01", "status", "in-progress"])
         result = runner.invoke(main, ["dev", "lint", SAMPLE])
         assert result.exit_code == 1
-        assert "error" in (result.stderr + result.output).lower()
-        assert "implementation plan" in (result.stderr + result.output).lower()
+        assert "error" in result.output.lower()
+        assert "implementation plan" in result.output.lower()
 
 
 def test_lint_errors_in_progress_with_empty_plan(runner):
@@ -126,7 +126,7 @@ Current task:
         runner.invoke(main, ["dev", "ticket", "set", SAMPLE, "01", "status", "in-progress"])
         result = runner.invoke(main, ["dev", "lint", SAMPLE])
         assert result.exit_code == 1
-        assert "Tnn" in (result.stderr + result.output) or "no ###" in (result.stderr + result.output).lower()
+        assert "Tnn" in result.output or "no ###" in result.output.lower()
 
 
 def test_upgrade_writes_060_agents(runner):
