@@ -13,6 +13,7 @@ from typing import Optional
 import click
 
 from . import __version__
+from .branch import BranchError, infer_branch, use_branch
 from .context import assemble_context, estimate_tokens
 from .create import create_ticket
 from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
@@ -829,6 +830,41 @@ def dev_commit(project_path: str, ticket_id: str, agent: str, partial: Optional[
         click.echo(f"Note: the subject is {len(subject)} characters; {SUBJECT_LIMIT} or fewer reads better.", err=True)
     if partial is None and leftover:
         click.echo("Warning: the ticket is done but some changes are still uncommitted.", err=True)
+
+
+# =============================================================================
+# dev branch
+# =============================================================================
+
+
+@dev.command("branch")
+@click.argument("project_path")
+@click.option("--create", is_flag=True, help="Switch to the inferred branch here, without a worktree.")
+@click.option("--use", "use_name", default=None, metavar="BRANCH", help="Work on this branch instead, without a worktree.")
+def dev_branch(project_path: str, create: bool, use_name: Optional[str]) -> None:
+    """Show the ReleaseTrain/Feature branch for a project.
+
+    Shows the name only, unless --create or --use is given. Worktrees are the
+    default way to work: see `bora dev worktree create`.
+    """
+    root, project_path = _dev_project(project_path)
+    if create and use_name:
+        click.echo("Error: pass --create or --use, not both.", err=True)
+        sys.exit(1)
+    try:
+        if use_name is None:
+            found = infer_branch(root, project_path)
+            name = found.name
+            click.echo(f"{name}  ({found.reason})")
+            if not create:
+                return
+        else:
+            name = use_name
+        created = use_branch(root, project_path, name)
+    except (BranchError, GitError) as exc:
+        click.echo(f"Error: {exc}", err=True)
+        sys.exit(1)
+    click.echo(f"{'Created' if created else 'Using'} {name} in this folder, without a worktree.")
 
 
 # =============================================================================
