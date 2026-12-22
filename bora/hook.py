@@ -47,15 +47,27 @@ awk -v agents="$agents" '
         next
       }
     }
-    if (line ~ /^Agent:/) {
-      name = substr(line, 7)
-      gsub(/<[^>]*>/, "", name)
-      stated = trim(name)
-      next
-    }
     body[++n] = line
   }
   END {
+    while (n > 0 && body[n] ~ /^[ \t]*$/) n--
+    # Read Agent: only from the closing paragraphs made up of trailers, so a
+    # sentence in the body that wraps to start with "Agent:" is kept.
+    first = n + 1
+    for (i = n; i > 1; i--) {
+      if (body[i] ~ /^[ \t]*$/) { first = i + 1; continue }
+      if (body[i] !~ /^[A-Za-z][A-Za-z-]*: /) break
+    }
+    if (i <= 1) first = 2  # trailers directly under the subject
+    for (i = 1; i <= n; i++) {
+      if (i >= first && body[i] ~ /^Agent:/) {
+        name = substr(body[i], 7)
+        gsub(/<[^>]*>/, "", name)
+        stated = trim(name)
+      } else kept[++k] = body[i]
+    }
+    n = k + 0
+    for (i = 1; i <= n; i++) body[i] = kept[i]
     if (stated != "") found = stated
     if (found == "") {
       for (i = 1; i <= n; i++) print body[i]

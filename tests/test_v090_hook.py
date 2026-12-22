@@ -104,3 +104,26 @@ def test_hook_applies_in_worktrees(hooked, tmp_path):
     tree = tmp_path / "tree"
     git(hooked, "worktree", "add", "-q", "-b", "side", str(tree))
     assert commit(tree, f"Work\n\n{CURSOR}").endswith("Agent: Cursor")
+
+
+BODY = "Turns names into an\nAgent: line in the body."
+
+
+@pytest.mark.parametrize("message,expected", [
+    (f"Work\n\n{BODY}\n\nTicket: t\nAgent: X", f"Work\n\n{BODY}\n\nTicket: t\nAgent: X"),
+    (f"Work\n\n{BODY}\n\nTicket: t\n{CURSOR}", f"Work\n\n{BODY}\n\nTicket: t\nAgent: Cursor"),
+    (f"Work\n\n{BODY}", f"Work\n\n{BODY}"),
+    ("Agent: rename the class", "Agent: rename the class"),
+])
+def test_body_lines_starting_with_agent_are_kept(hooked, message, expected):
+    assert commit(hooked, message) == expected
+
+
+@pytest.mark.parametrize("extra", [HUMAN, CURSOR])
+def test_agent_line_found_above_a_separate_trailer_paragraph(hooked, extra):
+    text = commit(hooked, f"Work\n\nTicket: t\nAgent: X\n\n{extra}")
+    assert text.endswith("\nAgent: X") and text.count("Agent:") == 1
+
+
+def test_agent_line_directly_under_subject(hooked):
+    assert commit(hooked, f"Work\nAgent: X\n{CURSOR}") == "Work\n\nAgent: X"
