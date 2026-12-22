@@ -105,7 +105,7 @@ def render_hook() -> str:
 
 def _write_script(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(render_hook(), encoding="utf-8", newline="\n")
+    path.write_bytes(render_hook().encode("utf-8"))  # keep Unix line endings
     path.chmod(0o755)
 
 
