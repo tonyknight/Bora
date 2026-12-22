@@ -20,6 +20,7 @@ from .create import create_ticket
 from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
 from . import worktree as worktrees
 from .hook import install_hook
+from .history import lint_commits
 from .lint import lint_all
 from .probe import ProbeError, probe_models, strip_userinfo
 from .report import build_completion_report
@@ -682,10 +683,11 @@ def dev_context(project_path: str, budget: Optional[int]) -> None:
 @dev.command("lint")
 @click.argument("project_path")
 def dev_lint(project_path: str) -> None:
-    """Validate frontmatter and cross-references across a project's tickets."""
+    """Validate tickets, the bug backlog, and the feature branch's commits."""
     root, project_path = _dev_project(project_path)
     issues = lint_all(project_tickets_dir(root, project_path))
     issues.extend(backlog.lint_bugs(root, project_path))
+    issues.extend(lint_commits(root, project_path))
     if not issues:
         click.echo("OK — no issues found.")
         return
