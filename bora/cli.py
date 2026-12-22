@@ -355,8 +355,7 @@ def dev_init(
             click.echo("Use --force to overwrite.", err=True)
             sys.exit(1)
 
-    write_profile(root, "dev")
-    click.echo("Created .bora/profile.json")
+    click.echo(f"{write_profile(root, 'dev')} .bora/profile.json")
 
     agents = root / AGENTS_FILE
     if not agents.exists() or force:
