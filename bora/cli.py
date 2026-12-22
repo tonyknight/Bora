@@ -14,6 +14,7 @@ import click
 
 from . import __version__
 from .branch import BranchError, infer_branch, use_branch
+from . import bugs as backlog
 from .context import assemble_context, estimate_tokens
 from .create import create_ticket
 from .git import SUBJECT_LIMIT, CommitError, GitError, commit_ticket, run_git
@@ -587,6 +588,9 @@ def ticket_set(project_path: str, ticket_id: str, field: str, value: str) -> Non
             t.frontmatter["closed"] = None
     t.save()
     click.echo(f"Updated {t.id}: {field} = {value}")
+    if field == "status" and value == "done":
+        for bug in backlog.close_scheduled(root, project_path, t.id):
+            click.echo(f"Bug {bug.id} is now fixed.")
     _regenerate_status(root, project_path)
 
 
@@ -681,6 +685,7 @@ def dev_lint(project_path: str) -> None:
     """Validate frontmatter and cross-references across a project's tickets."""
     root, project_path = _dev_project(project_path)
     issues = lint_all(project_tickets_dir(root, project_path))
+    issues.extend(backlog.lint_bugs(root, project_path))
     if not issues:
         click.echo("OK — no issues found.")
         return
@@ -819,6 +824,10 @@ def dev_commit(project_path: str, ticket_id: str, agent: str, partial: Optional[
     root, project_path = _dev_project(project_path)
     t = _load_ticket_or_exit(root, project_path, ticket_id)
     try:
+        for bug_id in fixes:
+            entry = next((b for b in backlog.load_bugs(backlog.backlog_file(root, project_path)) if b.id == bug_id), None)
+            if entry is None or entry.status != "fixed":
+                raise CommitError(f"{bug_id} is not marked fixed in {backlog.FILENAME}. Use `bora dev bug set` first.")
         message = commit_ticket(root, project_path, t, agent=agent, partial=partial, fixes=fixes)
         sha = run_git(root, "rev-parse", "--short", "HEAD").strip()
         leftover = run_git(root, "status", "--porcelain").strip()
@@ -986,6 +995,124 @@ def worktree_clean(project_path: str, yes: bool) -> None:
         click.echo("No worktrees recorded for this project.")
     elif not yes and any(not blocker for _, blocker in found):
         click.echo("Re-run with --yes once the user approves.")
+
+
+# =============================================================================
+# dev bug
+# =============================================================================
+
+
+@dev.group()
+def bug() -> None:
+    """Keep the release train's Backlog_Bugs.md."""
+
+
+@bug.command("add")
+@click.argument("project_path")
+@click.argument("title")
+@click.option("--details", required=True, help="What happens, how to reproduce it, files, likely cause, suggested fix.")
+@click.option("--severity", type=click.Choice(backlog.SEVERITIES), default="medium", show_default=True)
+@click.option("--ticket", "ticket_id", default="", help="Ticket being worked on when the bug was found.")
+def bug_add(project_path: str, title: str, details: str, severity: str, ticket_id: str) -> None:
+    """Record a newly discovered bug as open. Then ask the user what to do."""
+    root, project_path = _dev_project(project_path)
+    try:
+        entry, attributes = backlog.add_bug(
+            root, project_path, title, details=details, severity=severity,
+            ticket_id=_full_ticket_id(root, project_path, ticket_id),
+        )
+    except backlog.BugError as exc:
+        _fail(exc)
+    click.echo(f"Recorded {entry.id} in {backlog.backlog_file(root, project_path).relative_to(root)}")
+    if attributes:
+        click.echo(f"Added '{backlog.UNION_RULE}' to .gitattributes, so parallel branches can both add bugs.")
+    click.echo("Ask the user: fix it in this ticket, or leave it in the backlog?")
+
+
+@bug.command("list")
+@click.argument("project_path")
+@click.option("--all", "show_all", is_flag=True, help="Include fixed and wont-fix bugs.")
+def bug_list(project_path: str, show_all: bool) -> None:
+    """List the release train's bugs in backlog order."""
+    root, project_path = _dev_project(project_path)
+    found = backlog.load_bugs(backlog.backlog_file(root, project_path))
+    if not show_all:
+        found = [b for b in found if b.status in ("open", "scheduled")]
+    if not found:
+        click.echo("No bugs recorded." if show_all else "No open bugs.")
+    for entry in found:
+        click.echo(f"{entry.id}  [{entry.status}, {entry.severity}]  {entry.title}")
+
+
+@bug.command("set")
+@click.argument("project_path")
+@click.argument("bug_id")
+@click.argument("status", type=click.Choice(backlog.STATUSES))
+@click.option("--by", "ticket_id", default="", help="Ticket that fixes the bug.")
+def bug_set(project_path: str, bug_id: str, status: str, ticket_id: str) -> None:
+    """Change a bug's status, following the user's decision."""
+    root, project_path = _dev_project(project_path)
+    full_id = _full_ticket_id(root, project_path, ticket_id)
+    try:
+        backlog.set_status(
+            root, project_path, bug_id, status,
+            by=backlog.ticket_ref(project_path, full_id) if full_id else "",
+        )
+    except backlog.BugError as exc:
+        _fail(exc)
+    click.echo(f"{bug_id} is now {status}.")
+
+
+@bug.command("move")
+@click.argument("project_path")
+@click.argument("bug_id")
+@click.option("--first", is_flag=True, help="Move to the top of the backlog.")
+@click.option("--after", default="", metavar="BUG_ID", help="Move directly below this bug.")
+def bug_move(project_path: str, bug_id: str, first: bool, after: str) -> None:
+    """Change a bug's place in the backlog."""
+    root, project_path = _dev_project(project_path)
+    try:
+        backlog.move_bug(root, project_path, bug_id, first=first, after=after)
+    except backlog.BugError as exc:
+        _fail(exc)
+    click.echo(f"Moved {bug_id}.")
+
+
+@bug.command("schedule")
+@click.argument("project_path")
+@click.argument("bug_id")
+def bug_schedule(project_path: str, bug_id: str) -> None:
+    """Create a ticket in PROJECT_PATH for an open bug of its release train."""
+    root, project_path = _dev_project(project_path)
+    entry = next((b for b in backlog.load_bugs(backlog.backlog_file(root, project_path)) if b.id == bug_id), None)
+    if entry is None or entry.status != "open":
+        _fail(backlog.BugError(f"{bug_id} is not an open bug in this release train"))
+    priority = {"critical": "high"}.get(entry.severity, entry.severity)
+    path = create_ticket(
+        project_tickets_dir(root, project_path), title=entry.title, ticket_type="bug",
+        priority=priority if priority in VALID_PRIORITIES else "medium", parent="",
+    )
+    t = parse_ticket(path)
+    backlog.schedule_body(t, entry)
+    t.save()
+    backlog.set_status(root, project_path, bug_id, "scheduled", by=backlog.ticket_ref(project_path, t.id))
+    click.echo(f"Created {path.relative_to(root)} for {bug_id}.")
+    _regenerate_status(root, project_path)
+
+
+@bug.command("carry")
+@click.argument("project_path")
+@click.argument("train")
+@click.argument("bug_ids", nargs=-1, required=True)
+def bug_carry(project_path: str, train: str, bug_ids: tuple[str, ...]) -> None:
+    """Move open bugs the user chose to another release train."""
+    root, project_path = _dev_project(project_path)
+    try:
+        target, moved = backlog.carry_bugs(root, project_path, train, list(bug_ids))
+    except backlog.BugError as exc:
+        _fail(exc)
+    for entry in moved:
+        click.echo(f"Moved {entry.id} to {target.relative_to(root)}")
 
 
 # =============================================================================
