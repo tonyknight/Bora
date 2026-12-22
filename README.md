@@ -6,7 +6,7 @@
 
 A new chat starts from zero. Switching models starts the briefing over. Bora fixes both by putting the project’s source of truth in the repo: what you’re building, the spec, the tickets, and the commit-sized plan for each ticket. Any model that can read files can pick up where the last one left off.
 
-Bora 0.7.5 has two profiles:
+Bora 0.9.0 has two profiles:
 
 | Profile | For | You type | The agent runs |
 | --- | --- | --- | --- |
@@ -19,7 +19,11 @@ Bora 0.7.5 has two profiles:
 
 **Project-level planning in git.** Each software effort is a directory under `docs/ai/<Codebase>/<Target>/<Project>/`. The briefing, Requirements, tickets, and per-ticket implementation plans are ordinary Markdown + YAML. They diff, branch, and review like code. There is no `plans/` folder and no cloud board: the plan for a ticket is a `## Implementation plan` section on that ticket (`T01`, `T02`, …).
 
-**A defined workflow cycle.** Human and agent agree architecture, then write Requirements. You say **go**. The agent creates tickets from the Tasks Breakdown, plans each ticket, implements with TDD, verifies, reviews, and continues until the board is empty. You watch commits of the form `{ticket-id} T01: …`. Merge and PR stay your git.
+**A defined workflow cycle.** Human and agent agree architecture, then write Requirements. You say **go**. The agent creates tickets from the Tasks Breakdown, plans each ticket, implements with TDD, verifies, reviews, and continues until the board is empty. Every commit is yours, belongs to one ticket, and names the agent on its last line. Merge and PR stay your git.
+
+**Branches and worktrees with sensible names.** Work happens in a worktree named after your release train and feature, such as `2026-Istanbul/MetadataOptimization`, in [Orca](https://orca.dev) or plain git. Finished ones are cleaned up safely.
+
+**A running bug backlog.** Bugs discovered along the way go in the release train’s `Backlog_Bugs.md`. You decide which are fixed now and which wait.
 
 **Optional model routing.** Skills declare a provider-neutral `model_tier`. A repo catalog can list fallback aliases per tier; a Bora project may opt in so each session fuzzy-matches those aliases to models **this** host can run. Bora does not choose models. Skip this unless you want cost-efficiency routing.
 
@@ -33,6 +37,7 @@ Bora 0.7.5 has two profiles:
 - [Quick start (dev)](#quick-start-dev)
 - [Workflow cycle](#workflow-cycle)
 - [What’s in the repo](#whats-in-the-repo)
+- [Git workflow](#git-workflow)
 - [Commands](#dev-commands)
 - [Skills](#ai-tool-skills)
 - [Optional model routing](#optional-model-routing)
@@ -105,7 +110,36 @@ Briefing (what / why)
 
 Gates: no tickets until Requirements are approved; no production code until that ticket has an implementation plan; no `done` without the Requirements **Commit criteria**. After go, the agent does not ask whether to continue.
 
-`bora-execute` may isolate work in a git worktree and record `origin_branch` on the briefing. Finish merges only to that branch.
+`bora-execute` works in a git worktree by default and records `origin_branch` and `feature_branch` on the briefing. Finish merges only to `origin_branch`. To work on a branch of your choice without a worktree, tell the agent its name.
+
+---
+
+## Git workflow
+
+**Commits.** You are always the author and committer, because your address is the point of contact. Agents are never authors or co-authors; the last line records them instead:
+
+```text
+Add report build command
+
+Assembles the Completion document from each ticket's report.
+
+Verify: pytest, 285 passed
+Ticket: 20260825-07-report-build
+Agent: Claude Code (Claude Opus 5.6)
+```
+
+A ticket can have several commits, but a commit never mixes tickets. `init` and `upgrade` install a `commit-msg` hook that turns agent co-author lines into the `Agent:` line. An existing hook or custom hooks path is left alone, and Bora prints how to add the check.
+
+**Branches.** The last two parts of the project path are the release train and feature. Bora follows the style your repo used most recently for that train:
+
+| Project | Latest branches | Branch |
+| --- | --- | --- |
+| `Istanbul/MetadataOptimization` | `2026-Istanbul/…` | `2026-Istanbul/MetadataOptimization` |
+| `Istanbul/MetadataOptimization` | `Istanbul/…`, or none | `Istanbul/MetadataOptimization` |
+
+**Worktrees.** The folder is the branch name with `/` replaced by `-`. Agents working on tickets in parallel get their own, such as `2026-Istanbul/MetadataOptimization--20261221-03`. `bora dev worktree clean` removes only worktrees that Bora recorded, with everything committed and merged.
+
+**Bugs.** `Backlog_Bugs.md` sits beside the features in the release train folder. Each discovered bug is appended with its details, then you choose: fix it in the current ticket, or leave it in the backlog. When a train ends, you choose which open bugs move to the next one.
 
 ---
 
@@ -147,11 +181,15 @@ Every ticket/plan/status command requires `<project_path>` first.
 | `bora dev plan show \| set \| task` | Implementation plan **on the ticket**. No `bora dev plan new`, no `bora dev execute` — **go** in chat starts `bora-execute`. |
 | `bora dev status <path>` | Regenerate that project’s `Status.md`. |
 | `bora dev context <path> [--budget N]` | Print a pasteable briefing for a fresh model. |
-| `bora dev lint <path>` | Validate ticket frontmatter and cross-references. |
+| `bora dev lint <path>` | Validate tickets, the bug backlog, and the feature branch’s commits. |
+| `bora dev commit <path> <ticket> --agent "…" [--partial "…"] [--fixes BUG]` | Commit staged work for one ticket, owned by you. |
+| `bora dev branch <path> [--create \| --use BRANCH]` | Show the inferred branch, or work on one without a worktree. |
+| `bora dev worktree name \| create \| adopt \| list \| clean` | Named worktrees in Orca or plain git. `adopt` and `clean` change nothing without `--yes`. |
+| `bora dev bug add \| list \| set \| move \| schedule \| carry` | The release train’s `Backlog_Bugs.md`. |
 | `bora dev routing show <path>` | Print model-tier config and, if synced, the project `routing.yaml`. Informational; no network. |
 | `bora dev routing sync <path> --host … (--available … \| --probe …)` | Resolve `routing.yaml` for this host. `--probe` is the only network I/O in Bora. |
 | `bora dev report build <path> [--force]` | Assemble the project’s Completion document from ticket `## Completion report` fragments. Draft — never overwrites without `--force`. |
-| `bora dev upgrade` | Refresh managed `AGENTS.md` + already-installed skills. Does not touch project docs. |
+| `bora dev upgrade` | Refresh managed `AGENTS.md`, already-installed skills, and the commit hook. Does not touch project docs. |
 | `bora dev skill install \| uninstall \| list` | Ten-skill pack for `claude`, `cursor`, `opencode`, or `all`. `--project` installs inside the repo. |
 
 Removed since 0.4.5: `bora dev project`, `bora dev decision` (record decisions in Requirements).
@@ -169,9 +207,9 @@ Agentic tools load a `SKILL.md` when its description matches the task. Bora ship
 | `bora-plan` | Ticket needs `## Implementation plan` |
 | `bora-tdd` | Failing test → code → verify → commit |
 | `bora-execute` | You said **go** / resume the board |
-| `bora-worktree` | Optional git isolation at execute start |
+| `bora-worktree` | Named worktrees: create, adopt, clean up |
 | `bora-verify` | Before claiming tests/task/ticket/board complete |
-| `bora-review` | After a ticket’s last commit, before `done` |
+| `bora-review` | After a ticket’s last task, before `done` |
 | `bora-debug` | Unexpected verify/build failure (not expected RED) |
 | `bora-finish` | Board complete — merge to `origin_branch`, PR, or keep |
 
@@ -267,7 +305,7 @@ When the board is done, `bora-finish` runs:
 bora dev report build <project_path>
 ```
 
-This merges every ticket’s fragment, in ticket order, into `(YYYY-MM-DD) {ProjectName} Completion.md` beside the Requirements file — the same artifact Bora’s own release notes already use. It cross-checks each ticket’s claimed file list against `git diff --name-only` over that ticket’s reviewed commit range, flagging any mismatch rather than picking a side. It also generates a testing-guide skeleton from each ticket’s acceptance criteria, for the finishing agent to complete in prose.
+This merges every ticket’s fragment, in ticket order, into `(YYYY-MM-DD) {ProjectName} Completion.md` beside the Requirements file — the same artifact Bora’s own release notes already use. It cross-checks each ticket’s claimed file list against the files changed by that ticket’s own commits, flagging any mismatch rather than picking a side. It also generates a testing-guide skeleton from each ticket’s acceptance criteria, for the finishing agent to complete in prose.
 
 Unlike `Status.md`, this document is a **draft a human edits** — re-running `report build` without `--force` never overwrites an existing Completion document; it writes a `.new` sibling with a diff instead.
 
@@ -320,6 +358,8 @@ bora dev upgrade          # AGENTS.md managed region + installed skills
 
 **0.7.5 → 0.8.0:** `bora dev routing sync` writes a per-project `routing.yaml` (resolved slugs plus the full available inventory; hand-edits are pinned); `--probe` adds opt-in HTTP discovery for Ollama/OpenAI-compatible endpoints — the only network I/O in Bora, and only when passed. Tickets gain a `## Completion report` section; `bora dev report build` assembles the project’s Completion document from them. `upgrade` does not create `routing.yaml`, does not add `routing: true` to existing briefings, and does not delete an existing `routing_cache` (still read as a 0.7.5-compatibility fallback).
 
+**0.8.0 → 0.9.0:** commits belong to you and to one ticket (`bora dev commit`); worktrees are the default, named ReleaseTrain/Feature; discovered bugs go in `Backlog_Bugs.md`. `upgrade` installs the `commit-msg` hook unless you already have one. Existing commits are not rewritten, and projects already on a `bora/<slug>` branch keep it until they finish.
+
 Do not use `bora dev init --force` as an upgrade path. Review `git diff AGENTS.md` and keep local rules under **Project-specific instructions**.
 
 Older jumps (0.5.x skill pack, 0.4.5 hierarchy, 0.3.x `dev`/`write` split): run `bora dev upgrade` the same way. 0.4.5 replaced flat `docs/ai/Project.md` with hierarchical projects; there is no automated migration.
@@ -330,7 +370,7 @@ Older jumps (0.5.x skill pack, 0.4.5 hierarchy, 0.3.x `dev`/`write` split): run 
 
 - **Plans on the ticket**, never Requirements, never `plans/`.
 - **`Status.md` is generated.** Update tickets, then `bora dev status <path>`.
-- **Commit message:** `{ticket-id} {task-id}: {title}`. One commit per plan task. Bora does not run `git commit`; the agent does, after Commit criteria pass.
+- **Commits** go through `bora dev commit`: one ticket each, owned by you, `Agent:` last.
 - **`AGENTS.md` is root-only.** `upgrade` refreshes the managed region only.
 - Decisions go in the Requirements file. There is no `decision` command.
 
@@ -346,6 +386,9 @@ python -m pytest tests/ -v
 | --- | --- |
 | `cli.py` | `dev` / `write` commands |
 | `routing.py` | Model tiers, catalog lists, session match |
+| `git.py` / `hook.py` / `history.py` | Commit ownership, hook, commit checks |
+| `branch.py` / `worktree.py` | Branch and worktree names, creation, cleanup |
+| `bugs.py` | `Backlog_Bugs.md` |
 | `ticket.py` / `plan.py` / `status.py` / `lint.py` | Board |
 | `skill.py` / `skill_pack.py` | Dev skill pack |
 | `templates.py` | Scaffolded files |

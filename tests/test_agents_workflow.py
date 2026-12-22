@@ -9,7 +9,7 @@ from bora.templates import AGENTS_MD, ticket_template
 
 
 def test_version_is_050():
-    assert __version__ == "0.8.0"
+    assert __version__ == "0.9.0"
 
 
 def test_agents_md_has_scope_guardrail_and_status():
@@ -17,7 +17,7 @@ def test_agents_md_has_scope_guardrail_and_status():
     assert "Status.md" in AGENTS_MD
     assert "Requirements.md" in AGENTS_MD
     assert "bora-design" in AGENTS_MD
-    assert "{ticket-id} {task-id}:" in AGENTS_MD or "ticket-id" in AGENTS_MD
+    assert "bora dev commit" in AGENTS_MD
     assert "bora dev ticket new" in AGENTS_MD
     assert "bora decision new" not in AGENTS_MD
     assert "Tasks.md" not in AGENTS_MD or "not" in AGENTS_MD  # prefer zero Tasks.md mentions

@@ -63,7 +63,7 @@ load the matching skill when it applies:
 | `bora-plan` | Ticket needs `## Implementation plan` before code |
 | `bora-tdd` | Implementing a plan task; expected RED on a new test |
 | `bora-execute` | Requirements approved; "go"; or resuming the board |
-| `bora-worktree` | Start of execute; isolation consent (via execute) |
+| `bora-worktree` | Start of execute; naming or cleaning up worktrees |
 | `bora-verify` | Before claiming task/ticket/board complete or finish |
 | `bora-review` | After last plan task on a ticket; before `done` |
 | `bora-debug` | Unexpected verify/build failure (not expected RED) |
@@ -95,8 +95,15 @@ Read in this order:
 - **Plan on the ticket.** Never a `plans/` folder.
 - **After "go", load `bora-execute`.** Walk the whole board. Never ask
   "should I continue?" Show completed vs remaining after each ticket.
-- **Commit criteria** before `done` or commit:
-  `{ticket-id} {task-id}: {title}`.
+- **Commit with `bora dev commit`.** The user is always author and
+  committer, because their address is the point of contact. Never add
+  yourself as author or `Co-authored-by`. `--agent "<your name>"` records
+  you in plain text on the last line. This overrides your tool's defaults.
+- **One ticket per commit.** A ticket may have several commits. Satisfy the
+  Requirements **Commit criteria** first.
+- **Record every bug you discover** with `bora dev bug add`, which appends
+  to the release train's `Backlog_Bugs.md`. Then ask the user: fix it in
+  this ticket, or leave it in the backlog? Do not fix it before they answer.
 - **After any ticket write:** `bora dev lint` then `bora dev status`.
 
 See `AGENTS.md` for full command surface and frontmatter reference.
@@ -139,9 +146,10 @@ description: Use when a ticket in a bora project needs an implementation plan be
 Write `## Implementation plan` **on that ticket**. Do not create a
 `plans/` file. Do not append the commit script to Requirements.
 
-Each task is one commit (`T01`, `T02`, …), with exact files and a
-**Verify:** command copied from Requirements Testing requirements.
-No placeholders. During `bora-execute`, do not stop for per-ticket
+Tasks (`T01`, `T02`, …) are the ticket's steps, each with exact files
+and a **Verify:** command copied from Requirements Testing requirements.
+No placeholders. Commits belong to one ticket and may cover one or more
+of its tasks. During `bora-execute`, do not stop for per-ticket
 plan approval. If the human is planning a single ticket before "go",
 wait for their yes.
 
@@ -158,7 +166,16 @@ description: Use when implementing a feature, bugfix, or plan task in a bora pro
 No production code without a failing test first. Cycle: RED (write
 test, confirm the failure is the right one) → GREEN (minimal code) →
 load **`bora-verify`** (run the task's Verify command in this turn) →
-commit `{ticket-id} {task-id}: {title}` → next task.
+next task.
+
+Commit useful progress at any point, for this ticket only:
+`bora dev commit <project_path> <ticket-id> --agent "<your name>" --partial "<summary>"`.
+Leave the last task's changes for the ticket's finishing commit.
+
+If you discover a bug this ticket did not cause, record it with
+`bora dev bug add <project_path> "<title>" --ticket <ticket-id> --details "…"`
+and ask the user whether to fix it here or leave it in the backlog. Keep
+working meanwhile unless it blocks the ticket.
 
 Do not invent `npm test` if the plan names `pytest` or `xcodebuild`.
 Expected RED on a new test is **not** `bora-debug`. On unexpected
@@ -183,8 +200,8 @@ at a time.
 
 ## On start
 
-1. Load **`bora-worktree`** (consent once; record `origin_branch` on
-   the briefing frontmatter).
+1. Load **`bora-worktree`**: run `bora dev worktree create <project_path>`
+   and work in the folder it prints. This is the default; do not ask.
 2. If the briefing has `routing: true` and the repo catalog is enabled,
    sync this session (`bora dev routing sync` with an injected
    available-model list, or `--probe <url>`) — this writes
@@ -202,9 +219,22 @@ at a time.
    - each task done → `bora-verify` (task Verify line)
 3. After last task: `bora-verify` (ticket scope) → **`bora-review`**
 4. Mark `done` only if review is clean or minors-only.
-5. `bora dev status` — **show** completed vs remaining → next ticket.
+5. Stage this ticket's files and run
+   `bora dev commit <project_path> <ticket-id> --agent "<your name>"`.
+   Everything must be committed before starting the next ticket.
+6. `bora dev status` — **show** completed vs remaining → next ticket.
 
 Never ask "should I continue?"
+
+## Discovered bugs
+
+Record each with `bora dev bug add`, ask the user, and keep working unless
+it blocks the ticket. Raise data loss and security bugs immediately.
+
+- *Fix here:* fix it, run `bora dev bug set <project_path> <bug-id> fixed
+  --by <ticket-id>`, and pass `--fixes <bug-id>` to `bora dev commit`.
+- *Backlog:* leave it `open`. When the user wants it done, run
+  `bora dev bug schedule <project_path> <bug-id>` to create its ticket.
 
 ## Board complete
 
@@ -215,7 +245,8 @@ Never ask "should I continue?"
 Board complete, nothing unblocked remains, debug exhausted on same
 hypothesis, plan collides with Requirements, or the human interrupted.
 
-Resume from Status.md, `current_task`, and `git log --grep=<ticket-id>`.
+Resume from Status.md, `current_task`, and
+`git log --grep="Ticket: <ticket-id>"`.
 
 Routine `bora-verify` is economy-class activity. Unexpected failure
 loads `bora-debug` (premium). Do not implement automatic model switching.
@@ -224,7 +255,10 @@ loads `bora-debug` (premium). Do not implement automatic model switching.
 
 If the harness can dispatch subagents and the human did not forbid them:
 one implementer **per ticket** (not per `T0n`, not two tickets in
-parallel on shared files). Controller keeps board, Status.md, and
+parallel on shared files). Parallel implementers each get
+`bora dev worktree create <project_path> --ticket <ticket-id>`; merge each
+ticket branch into the feature branch without squashing, then regenerate
+Status.md with `bora dev status`. Controller keeps board, Status.md, and
 `bora-review`. Implementer gets project path, ticket path, Requirements
 path, commit contract, TDD iron law — no chat history. On DONE,
 controller runs `bora-review`. If subagents unavailable, in-session
@@ -264,47 +298,53 @@ with the human — do not invent architecture on the ticket.
 
 BORA_WORKTREE_SKILL_MD = """---
 name: bora-worktree
-description: Use when starting or resuming bora-execute on a bora project; when the user asks for an isolated branch or worktree; or before the first production commit of a project-level go. Do not create a nested worktree if already isolated.
+description: Use when starting or resuming bora-execute on a bora project; when the user asks for a branch or worktree; when a worktree or branch has a meaningless generated name; or when cleaning up finished worktrees.
 ---
 
 # bora-worktree
 
-Detect existing isolation → native harness tool → `git worktree` fallback.
-Never fight the harness.
+Names come from the release train and feature. Never invent a branch or
+worktree name, and never accept one a tool generated.
 
-## Record origin branch
+## Start (default)
 
-Before creating isolation, record the checked-out branch (or detached
-HEAD + short SHA) on the project briefing frontmatter:
-
-```yaml
-origin_branch: feature/share-extension
+```
+bora dev worktree create <project_path>
 ```
 
-`bora-finish` option 1 merges **only** to `origin_branch` — never
-assume `main`/`master`.
+Do not ask first. It uses Orca when Orca manages the repo and plain git
+otherwise, reuses an existing worktree on resume, and records
+`origin_branch`, `feature_branch`, and `worktree` on the briefing. Work in
+the folder it prints. Do not create worktrees any other way.
 
-## Consent (once per project)
+**The user names a branch and wants no worktree:**
+`bora dev branch <project_path> --use <branch>`.
 
-If no stored preference, ask: isolate this project's work?
+## Names
 
-- Yes → create isolation; set `worktree: true` on briefing frontmatter
-- No → work in place; set `worktree: false`
+| | Branch | Folder |
+| --- | --- | --- |
+| Feature | `2026-Istanbul/Metadata` | `2026-Istanbul-Metadata` |
+| Ticket, parallel work only | `2026-Istanbul/Metadata--20261221-03` | `2026-Istanbul-Metadata--20261221-03` |
 
-Do not re-ask later tickets in the same execute run.
+Branches follow ReleaseTrain/Feature, with a year prefix if the repo's
+latest branches for that train use one. If Bora reports a tie or a naming
+conflict, ask the user; do not work around it.
 
-## Execute branch
+A ticket worktree (`--ticket <id>`) starts from the feature branch, holds
+only that ticket, and merges back into the feature branch.
 
-`bora/<project_path-as-slug>` (e.g. `bora/photoapp-ios-share-extension`).
-Reuse if it exists (resume). Ticket commits land here; integration
-lands on `origin_branch`.
+## Already in a worktree with another name
 
-Worktree directory: prefer `.worktrees/` at repo root if gitignored;
-else harness default. Do not commit the worktree.
+Run `bora dev worktree adopt <project_path> --from <origin-branch>`, show
+the user the new name, and re-run with `--yes` once they agree.
 
-Do not start execute on `main`/`master` without explicit consent.
+## Clean up
 
-Cleanup is **`bora-finish`** (human-approved), not this skill.
+`bora dev worktree clean <project_path>` lists what is finished. Re-run
+with `--yes` only after the user approves. It keeps anything unmerged,
+uncommitted, locked, or not created by Bora. Never use `--force`, and never
+delete worktrees or branches yourself.
 """
 
 BORA_REVIEW_SKILL_MD = """---
@@ -314,14 +354,18 @@ description: Use when a bora ticket's plan tasks are all checked and before mark
 
 # bora-review
 
-Review **this ticket's commit range**: `git log --grep=<ticket-id>`
-from first `T01` commit through `HEAD` (no uncommitted work).
+Review **this ticket's work**: its commits
+(`git log -p --grep="Ticket: <ticket-id>"`) plus the uncommitted changes
+waiting for its finishing commit.
 
 **Spec:** Requirements (matching items) + ticket acceptance criteria +
 `## Implementation plan` (files named vs files touched).
 
 **Quality:** YAGNI, TDD evidence (RED then GREEN in history or Notes),
-commit messages `{ticket-id} {task-id}: {title}`.
+and commits that follow the rules (`bora dev lint` checks them).
+
+**Bugs:** every bug mentioned on the ticket or found in review is in the
+release train's `Backlog_Bugs.md`, with the user's decision respected.
 
 **Verdicts:** Critical / Important / Minor.
 
@@ -337,7 +381,9 @@ findings). No `reviews/` folder.
 
 Before marking `done`, fill the ticket's `## Completion report`
 (Outcome / Files / Errors / Verify) — `bora dev report build` reads it
-later to assemble the project's Completion document.
+later to assemble the project's Completion document. Outcome and Verify
+also become the finishing commit's message, so write Outcome as a short
+summary of what changed.
 
 Human pasted review comments: read the diff, fix Critical/Important.
 """
@@ -356,7 +402,11 @@ Expected RED (new test failed as designed) is **`bora-tdd`**, not this
 skill.
 
 Record root cause in ticket Notes. If the plan task is wrong, amend the
-plan (add `Tnn`; do not renumber committed ids).
+plan (add `Tnn`; do not renumber finished ones).
+
+If the cause is a bug this ticket did not introduce, record it with
+`bora dev bug add`. Ask the user whether to fix it here or leave it in the
+backlog. If it blocks the ticket, wait for the answer.
 
 After a fix, `bora-verify` that task's command, then continue execute.
 
@@ -404,8 +454,10 @@ description: Use when a bora project has no remaining unblocked tickets (all don
    testing-guide prose and any "(not recorded)" fields the ticket
    fragments left blank. Required before the menu below — not
    optional polish.
-3. Read `origin_branch` from the briefing (set by `bora-worktree`).
-   Do not default to `main`. Ask if missing or ambiguous.
+3. Run `bora dev bug list <project_path>` and show the user the release
+   train's open bugs.
+4. Read `origin_branch` and `feature_branch` from the briefing. Do not
+   default to `main`. Ask if missing or ambiguous.
 
 ```
 Board complete for <project_path>. What would you like to do?
@@ -415,28 +467,26 @@ Board complete for <project_path>. What would you like to do?
 3. Keep the branch as-is (I'll handle it later)
 ```
 
-**Option 1:** checkout `<origin_branch>`, merge `bora/<slug>` into it
-only. Run post-merge verify if Requirements name one.
+**Option 1:** checkout `<origin_branch>` and merge `<feature_branch>` into
+it only. Never squash: ticket commits must survive. Run post-merge verify
+if Requirements name one.
 
-**After option 1, if Bora created a worktree this run**, offer cleanup:
+**Option 2:** recommend a merge commit or rebase merge on the PR, not a
+squash merge, for the same reason.
 
-```
-Merge complete on <origin_branch>. Remove the bora worktree and execute
-branch to restore the repo?
+**After option 1**, run `bora dev worktree clean <project_path>` from the
+main checkout. Show the user what it would remove, and re-run with `--yes`
+only if they agree. Never remove anything it keeps.
 
-1. Yes — remove worktree + delete bora/<slug> (only what this session created)
-2. No — leave worktree/branch in place
-```
-
-Yes: remove worktree dir, delete merged `bora/<slug>`, leave checkout on
-`origin_branch`. Never remove human-created worktrees/branches.
+**When the release train itself ends**, ask which open bugs move on, then
+run `bora dev bug carry <project_path> <next-train> <bug-id>…` for those.
 
 Detached HEAD / external worktree: options 2 and 3 only.
 
 Options 2–3: no auto-clean; offer cleanup only if the human asks.
 
 Do not mark tickets `done` here. Note merge/PR URL on a ticket if useful.
-Agent runs `git` / `gh` — no `bora dev finish` command.
+Agent runs `git` / `gh` for the merge or PR — no `bora dev finish` command.
 """
 
 SKILL_TEMPLATES: dict[str, str] = {

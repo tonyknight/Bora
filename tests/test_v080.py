@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import socket
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -765,15 +766,15 @@ def test_version_constants_are_0_8_0():
     from bora.profile import CURRENT_VERSION
     from bora.templates import AGENTS_TEMPLATE_VERSION
 
-    assert bora.__version__ == "0.8.0"
-    assert CURRENT_VERSION == "0.8.0"
-    assert AGENTS_TEMPLATE_VERSION == "0.8.0"
+    assert bora.__version__ == "0.9.0"
+    assert CURRENT_VERSION == "0.9.0"
+    assert AGENTS_TEMPLATE_VERSION == "0.9.0"
 
 
 def test_pyproject_version_is_0_8_0():
     pyproject = Path(__file__).resolve().parent.parent / "pyproject.toml"
     text = pyproject.read_text(encoding="utf-8")
-    assert 'version = "0.8.0"' in text
+    assert 'version = "0.9.0"' in text
 
 
 def test_bora_and_execute_skills_describe_sync_and_routing_yaml():
@@ -815,7 +816,7 @@ def test_upgrade_preserves_existing_routing_cache():
     runner = _runner()
     with runner.isolated_filesystem() as td:
         runner.invoke(main, ["dev", "init", SAMPLE, "--routing"])
-        briefing = Path(td) / "docs" / "ai" / "QromaCore" / "Hamburg" / "Gallery Refactor" / f"(2026-08-25) Gallery Refactor.md"
+        briefing = Path(td) / "docs" / "ai" / "QromaCore" / "Hamburg" / "Gallery Refactor" / f"({date.today().isoformat()}) Gallery Refactor.md"
         text = briefing.read_text(encoding="utf-8")
         text = text.replace(
             "routing: true\n",

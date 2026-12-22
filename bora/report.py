@@ -15,6 +15,8 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+from .bugs import feature_bugs
+from .history import ticket_files
 from .paths import (
     dated_filename,
     parse_project_path,
@@ -77,6 +79,8 @@ def _slugify(project_path: str) -> str:
 
 
 def _execute_branch(frontmatter: dict, project_path: str) -> str:
+    if frontmatter.get("feature_branch"):
+        return str(frontmatter["feature_branch"])
     origin = frontmatter.get("origin_branch") or "main"
     if frontmatter.get("worktree") is True:
         return f"bora/{_slugify(project_path)}"
@@ -110,7 +114,9 @@ def _acceptance_criteria(body: str) -> list[str]:
     return [m.strip() for m in _CHECKLIST_ITEM_RE.findall(section)]
 
 
-def _ticket_section(root: Path, ticket: Ticket) -> tuple[str, Optional[str]]:
+def _ticket_section(
+    root: Path, ticket: Ticket, committed: Optional[set[str]] = None
+) -> tuple[str, Optional[str]]:
     """Return (markdown for this ticket's Completion section, errors text or None)."""
     body = ticket.body
     completion = extract_completion_report_section(body)
@@ -129,9 +135,10 @@ def _ticket_section(root: Path, ticket: Ticket) -> tuple[str, Optional[str]]:
 
     lines.append(f"- **Outcome:** {outcome}")
 
+    # Prefer the ticket's own commits; `Range:` is the 0.8.0 fallback.
     range_pair = _review_range(body)
-    if range_pair is not None:
-        git_files = _git_diff_files(root, *range_pair)
+    if committed is not None or range_pair is not None:
+        git_files = sorted(committed) if committed is not None else _git_diff_files(root, *range_pair)
         prose_set = {f.strip() for f in files_prose.split(",") if f.strip()}
         if git_files is not None:
             git_set = set(git_files)
@@ -194,12 +201,18 @@ def build_completion_report(
 
     tickets = sorted(load_all_tickets(project_tickets_dir(root, project_path)), key=lambda t: t.id)
 
+    committed = ticket_files(root, project_path)
+    bug_lines = [
+        f"- **{b.id}** ({b.status}, {b.severity}): {b.title}" + (f" — {b.fixed_by}" if b.fixed_by else "")
+        for b in feature_bugs(root, project_path)
+    ]
+
     ticket_sections: list[str] = []
     error_lines: list[str] = []
     testing_entries: list[str] = []
     blocked_titles: list[str] = []
     for ticket in tickets:
-        section, error_text = _ticket_section(root, ticket)
+        section, error_text = _ticket_section(root, ticket, committed.get(ticket.id))
         ticket_sections.append(section)
         if error_text:
             error_lines.append(f"- **{ticket.id}**: {error_text}")
@@ -232,6 +245,12 @@ Verify command (Requirements *Testing requirements*): **`{verify_command}`**
 ## Errors and deviations
 
 {chr(10).join(error_lines) if error_lines else "None recorded."}
+
+---
+
+## Bugs found
+
+{chr(10).join(bug_lines) if bug_lines else "None recorded."}
 
 ---
 
