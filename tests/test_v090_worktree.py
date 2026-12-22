@@ -298,3 +298,11 @@ def test_name_command(repo):
 def test_list(repo):
     create()
     assert FEATURE in bora("worktree", "list", PROJECT).output
+
+
+def test_bug_in_linked_worktree_leaves_it_clean(ignored, monkeypatch):
+    create()
+    monkeypatch.chdir(tree(ignored))
+    assert bora("bug", "add", PROJECT, "Dates shift", "--details", "d").exit_code == 0
+    assert (ignored / "docs/ai/Istanbul/Backlog_Bugs.md").exists()
+    assert git(tree(ignored), "status", "--porcelain") == ""

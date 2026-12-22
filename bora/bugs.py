@@ -151,6 +151,8 @@ def ticket_ref(project_path: str, ticket_id: str) -> str:
 
 def _share_merges(root: Path, path: Path) -> bool:
     """Let parallel branches append to the file. True if the rule was added."""
+    if not path.resolve().is_relative_to(root.resolve()):
+        return False  # gitignored docs, linked from the main checkout
     rel = path.relative_to(root).as_posix()
     if not git_ok(root, "rev-parse", "--git-dir") or git_ok(root, "check-ignore", "-q", rel):
         return False
