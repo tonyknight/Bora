@@ -68,7 +68,7 @@ def test_agents_md_has_managed_markers_and_commit_contract():
     assert "bora-managed:start version=\"0.8.0\"" in AGENTS_MD
     assert "bora-managed:end" in AGENTS_MD
     assert "## Project-specific instructions" in AGENTS_MD
-    assert "{ticket-id} {task-id}:" in AGENTS_MD
+    assert "bora dev commit" in AGENTS_MD
     assert "bora-execute" in AGENTS_MD
     assert "bora-plan" in AGENTS_MD
     assert "bora-tdd" in AGENTS_MD
@@ -77,7 +77,7 @@ def test_agents_md_has_managed_markers_and_commit_contract():
 
 def test_requirements_template_commit_contract():
     text = REQUIREMENTS_MD_TEMPLATE.format(today="2026-08-14", project_name="Auth")
-    assert "{ticket-id} {task-id}:" in text
+    assert "Agent:" in text
     assert "xcodebuild" in text
     assert "implementation plan is written on the ticket" in text.lower() or "on the ticket" in text.lower()
 

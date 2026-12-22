@@ -424,7 +424,7 @@ def dev_init(
     click.echo("     when it looks right. Do not create tickets yourself.")
     click.echo('  3. Tell the agent to go. It will:')
     click.echo("       - create tickets from the Requirements Tasks Breakdown")
-    click.echo("       - ask once whether to use an isolated worktree")
+    click.echo("       - work in a worktree named after the release train and feature")
     click.echo("       - for each ticket: plan, TDD, verify, then review")
     click.echo("       - show completed vs remaining after each ticket")
     click.echo("         (it will not ask \"should I continue?\")")
