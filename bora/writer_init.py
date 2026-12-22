@@ -35,8 +35,7 @@ def init_writer_project(root: Path, force: bool = False) -> None:
             click.echo("Use --force to overwrite.", err=True)
             sys.exit(1)
 
-    write_profile(root, "write")
-    click.echo("Created .bora/profile.json")
+    click.echo(f"{write_profile(root, 'write')} .bora/profile.json")
 
     agents_md.write_text(WRITER_AGENTS_MD, encoding="utf-8")
     click.echo("Created AGENTS.md")

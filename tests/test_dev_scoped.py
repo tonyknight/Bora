@@ -59,11 +59,11 @@ def test_lint_rejects_cross_project_depends_on():
         a_path.write_text(text)
         result = runner.invoke(main, ["dev", "lint", A])
         assert result.exit_code == 1
-        assert "unknown ticket" in result.stderr.lower() or "unknown" in result.stderr
+        assert "unknown ticket" in result.output.lower() or "unknown" in result.output
 
 
 def _err(result) -> str:
-    return (result.stderr or "") + (result.output or "")
+    return result.output
 
 
 @pytest.mark.parametrize("args", NEVER_INITED_COMMANDS)

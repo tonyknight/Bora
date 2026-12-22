@@ -63,7 +63,7 @@ def test_write_init_refuses_overwrite_without_force(runner):
         runner.invoke(main, ["write", "init"])
         result = runner.invoke(main, ["write", "init"])
         assert result.exit_code == 1
-        assert "Refusing to overwrite" in result.stderr
+        assert "Refusing to overwrite" in result.output
 
 
 def test_write_init_force_overwrites(runner):

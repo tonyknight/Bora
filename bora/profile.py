@@ -29,9 +29,21 @@ def read_profile(root: Path) -> Optional[dict]:
         return None
 
 
-def write_profile(root: Path, profile: str) -> None:
-    """Write .bora/profile.json with the given profile value."""
+def write_profile(root: Path, profile: str) -> str:
+    """Set the repository's profile, keeping the settings of an existing file.
+
+    The version is kept too: only `bora dev upgrade` upgrades a repository.
+    Returns "Created", "Updated" or "Kept".
+    """
     path = profile_path(root)
+    existing = read_profile(root)
+    if isinstance(existing, dict):
+        if existing.get("profile") == profile:
+            return "Kept"
+        existing["profile"] = profile
+        path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
+        return "Updated"
+
     path.parent.mkdir(parents=True, exist_ok=True)
     data = {
         "version": CURRENT_VERSION,
@@ -43,6 +55,7 @@ def write_profile(root: Path, profile: str) -> None:
         },
     }
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    return "Created"
 
 
 def require_profile(root: Path, expected: str, skip_check: bool = False) -> None:
