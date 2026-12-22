@@ -1,6 +1,6 @@
 # Agent Instructions
 
-<!-- bora-managed:start version="0.8.0" -->
+<!-- bora-managed:start version="0.9.0" -->
 ## Philosophy
 
 This project uses a structured collaboration framework. Documentation in
@@ -55,7 +55,7 @@ When you join a session with no prior context, read in this order:
 5. `docs/ai/<path>/Status.md`  (read only — never hand-edit)
 6. When implementing: create tickets from the Requirements
    Tasks Breakdown. After the human says go, load `bora-execute`
-   (worktree consent, plan, tdd, verify, review, finish). Write
+   (worktree, plan, tdd, verify, review, finish). Write
    `## Implementation plan` on each ticket (`bora-plan`) before code.
    Use `bora-tdd` per plan task.
 7. `docs/ai/<path>/tickets/<id>.md` as the active work demands
@@ -63,12 +63,35 @@ When you join a session with no prior context, read in this order:
 
 Hard gates: no tickets until Requirements are approved; no production
 code until the current ticket has an implementation plan; no `done`
-without Commit criteria. Commit message:
-`{ticket-id} {task-id}: {title}`.
+without Commit criteria.
+
+## Git rules
+
+- **The user owns every commit.** They are author and committer, because
+  their address is the point of contact. Never add an agent as author or
+  `Co-authored-by`, even if your tool does so by default.
+- **Commit with** `bora dev commit <project_path> <ticket-id> --agent "<your name>"`.
+  The message comes from the ticket, and its last line is `Agent: <your name>`.
+  Add `--partial "<summary>"` for unfinished work.
+- **One ticket per commit.** A ticket may have several commits. Commit
+  everything before starting the next ticket.
+- **Branches are ReleaseTrain/Feature.** Work in the worktree from
+  `bora dev worktree create <project_path>` unless the user names a branch
+  to use instead. Never invent branch or worktree names.
+- **Never squash** a feature branch when merging.
+
+## Discovered bugs
+
+Record every bug you discover with `bora dev bug add <project_path>`. It goes
+in `Backlog_Bugs.md` at the release train root (the folder above the
+project). Then ask the user: fix it in this ticket, or leave it in the
+backlog? Do not fix it before they answer. Keep working meanwhile, unless it
+blocks the ticket. `~Backlog` folders hold the user's parked projects; never
+put bugs there.
 
 ## Scope guardrail
 
-**Scope guardrail:** The human will reference the correct `docs/ai/<path>/(YYYY-MM-DD) {ProjectName}.md` when starting the session. Only read and write files inside that project's directory (`docs/ai/<path>/` and its `tickets/`). Do not operate on other `docs/ai/<other>/` projects, the legacy flat `docs/ai/Project.md`, or the repo root unless the human explicitly references them. `Status.md` is per-project only — do not expect or create a root `docs/ai/Status.md` or `docs/ai/Tasks.md` aggregation. All `bora dev` commands require the explicit `<project_path>` argument to enforce this.
+**Scope guardrail:** The human will reference the correct `docs/ai/<path>/(YYYY-MM-DD) {ProjectName}.md` when starting the session. Only read and write files inside that project's directory (`docs/ai/<path>/` and its `tickets/`). The one exception is the release train's `Backlog_Bugs.md`, through `bora dev bug`. Do not operate on other `docs/ai/<other>/` projects, the legacy flat `docs/ai/Project.md`, or the repo root unless the human explicitly references them. `Status.md` is per-project only — do not expect or create a root `docs/ai/Status.md` or `docs/ai/Tasks.md` aggregation. All `bora dev` commands require the explicit `<project_path>` argument to enforce this.
 
 ## Layout
 
@@ -125,19 +148,18 @@ docs/
    commit, satisfy **Commit criteria** in the Requirements file: the
    subtask's completion tests pass, the change meets the requirement,
    and build/tests pass (including platform builds such as macOS/iOS
-   when that is the target). Commit message format:
-   `{ticket-id} {task-id}: {title}`.
+   when that is the target). Follow **Git rules** above.
 
 ### After Requirements are approved ("go")
 
 1. Create tickets from the Tasks Breakdown if they do not exist.
 2. Load `bora-execute`. Do not stop after the first ticket.
-3. On execute start: `bora-worktree` (consent once; record
-   `origin_branch` and `worktree` on the briefing frontmatter).
+3. On execute start: `bora-worktree` (creates the feature worktree by
+   default and records it on the briefing frontmatter).
 4. For each unblocked ticket: `bora-plan` if needed, then `bora-tdd`
    (with `bora-debug` on unexpected failure, `bora-verify` on each task).
 5. After last task: `bora-verify` (ticket) → `bora-review` → mark
-   `done` only if review is clean or minors-only.
+   `done` only if review is clean or minors-only → `bora dev commit`.
 6. Show completed vs remaining (`bora dev status`) and start the next
    ticket. Never ask whether to continue.
 7. Board complete: `bora-verify` (project suite) → `bora-finish`
@@ -150,7 +172,8 @@ debug exhausted on the same hypothesis, or the human interrupted.
 
 Optional keys on the project briefing, set during execute:
 
-- `worktree: true|false` — isolation consent
+- `worktree: true|false` — whether the work is in a worktree
+- `feature_branch: <name>` — the project's ReleaseTrain/Feature branch
 - `origin_branch: <name>` — branch when the human said "go"; merge target
   for `bora-finish` option 1 (never assume `main`)
 
@@ -177,9 +200,8 @@ Optional keys on the project briefing, set during execute:
    checked.
 3. Then set status: `bora dev ticket set <project_path> <id> status done`.
    The `closed` date populates automatically.
-4. If the human wants a commit, use message
-   `{ticket-id} {task-id}: {title}`. Do not commit if build or
-   completion tests failed.
+4. Run `bora dev commit <project_path> <id> --agent "<your name>"`. Do not
+   commit if build or completion tests failed.
 
 ### Recording an architectural decision
 

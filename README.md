@@ -6,7 +6,7 @@
 
 A new chat starts from zero. Switching models starts the briefing over. Bora fixes both by putting the project’s source of truth in the repo: what you’re building, the spec, the tickets, and the commit-sized plan for each ticket. Any model that can read files can pick up where the last one left off.
 
-Bora 0.7.5 has two profiles:
+Bora 0.9.0 has two profiles:
 
 | Profile | For | You type | The agent runs |
 | --- | --- | --- | --- |
